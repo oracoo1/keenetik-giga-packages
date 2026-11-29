@@ -1,0 +1,43 @@
+name: Deploy signed APK repositories
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: package-pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Stage public files and enforce retention budget
+        run: |
+          mkdir site
+          touch site/.nojekyll
+          cp index.html site/
+          if [[ -d packages ]]; then
+            cp -a packages site/
+          fi
+          bytes=$(find site -type f -printf '%s\n' | awk '{sum+=$1} END{print sum+0}')
+          echo "Pages size: $bytes bytes (limit: 950000000)"
+          test "$bytes" -le 950000000
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
+        with:
+          path: site
+      - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
+        id: deploy
